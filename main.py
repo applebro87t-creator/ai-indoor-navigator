@@ -31,8 +31,7 @@ class AnalyzeRequest(BaseModel):
     image: str  # Base64 string, possibly with a data URL header
     destination: str
     currentLocation: str
-    latitude: float | None = None
-    longitude: float | None = None
+    heading: float | None = None
 
 
 @app.post("/analyze")
@@ -42,23 +41,30 @@ async def analyze(data: AnalyzeRequest):
         image_bytes = base64.b64decode(encoded)
 
         prompt = f"""
-        You are an AI walking navigation assistant.
+        You are an AI indoor navigation assistant.
         The user is trying to reach:
         DESTINATION: {data.destination}
         STARTING FROM: {data.currentLocation}
-        GPS: {data.latitude}, {data.longitude}
+        CURRENT COMPASS HEADING (degrees, may be unavailable or drift indoors): {data.heading if data.heading is not None else "unknown"}
 
-        Analyze ONLY the uploaded photo. Find:
-        1. Sidewalks and pathways.
-        2. Road directions and street crosswalks.
-        3. Potential walking obstacles.
+        Analyze ONLY the uploaded photo of the indoor space. Find:
+        1. Hallways, doorways, and corridors.
+        2. Room numbers, floor signage, or directional signs.
+        3. Potential indoor obstacles (stairs, furniture, closed doors).
+
+        IMPORTANT: You cannot see which way the user is actually facing relative to the destination —
+        you only have this single photo, optional heading, and prior steps. If the photo doesn't give
+        enough information to confidently pick a direction (e.g. a blank wall, dead end, or ambiguous
+        open space), set a LOW confidence (below 0.5) and phrase the instruction as asking the user to
+        slowly pan the camera left or right, or describe a nearby sign/landmark, rather than guessing
+        a direction with false confidence.
 
         Return ONLY a JSON object with exactly these fields:
         {{
             "instruction": "Short clear friendly instruction",
             "direction": "straight" | "left" | "right" | "arrive",
             "landmark": "Major visual identifier landmark",
-            "distance": "e.g. 150 m",
+            "distance": "e.g. 20 m",
             "confidence": 0.95,
             "arrived": false
         }}
